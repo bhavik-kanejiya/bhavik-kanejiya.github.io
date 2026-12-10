@@ -1,0 +1,193 @@
+/* ============================================================
+   Worked example: sharing a Secrets Manager secret with another account
+   (secret resource policy + customer managed KMS key policy + the caller's identity policy)
+   Topics: d5-sec-secrets-manager · d5-key-policy · d5-key-types · d4-eval-cross-account
+   Structure copied from ex-xacct-s3-kms.js (see _AUTHORING.md §12).
+   ============================================================ */
+SCS.registerExample({
+  id: 'ex-secrets-cross-account',
+  title: 'Sharing a Secrets Manager secret with another account',
+  domain: 'd5',
+  difficulty: 3,
+  tags: ['Secrets Manager', 'KMS', 'resource policy', 'cross-account', 'key policy'],
+  topics: ['d5-sec-secrets-manager', 'd5-key-policy', 'd5-key-types', 'd4-eval-cross-account'],
+  summary: 'An app role in one account reads a database secret owned by another account. It needs the **secret\'s resource policy**, the **KMS key policy**, **its own identity policy** and a **customer managed key**, and the caller must use the secret\'s **full ARN**.',
+
+  scenario: 'A shared-services team in **Account B** (`444455556666`) owns the secret `prod/db-credentials` (the production database login). The application runs in **Account A** (`111122223333`) as the role `OrdersApp`, and it must read that secret at runtime with `secretsmanager:GetSecretValue`: no copy of the password in Account A.\n\nEvery secret is encrypted with KMS, so the key matters as much as the secret. Which things must be true, and in which account, for the call to succeed?\n\nThis is the classic **"configured but it does not work"** cross-account case: the secret policy looks right, yet the app still gets `AccessDenied`.',
+
+  diagram: {
+    cols: 5, rows: 3,
+    groups: [
+      { x: 0, y: 0, w: 2, h: 3, kind: 'account', label: 'Account A · 111122223333' },
+      { x: 2, y: 0, w: 3, h: 3, kind: 'aws', label: 'Account B · 444455556666' },
+    ],
+    nodes: [
+      { id: 'app', x: 0, y: 1, label: 'OrdersApp', sub: 'the caller (role)', kind: 'd5', icon: '🔑', note: 'An IAM role in Account A. Its **identity policy** is Account A\'s say: it must allow `GetSecretValue` on the secret **and** `kms:Decrypt` on B\'s key.' },
+      { id: 'scp', x: 0, y: 0, label: 'SCP on Account A', sub: 'a Deny wins', kind: 'gate', icon: '🛡️', note: 'An SCP limits **principals in Account A**, including calls to another account\'s resources. SCPs never grant, but an explicit Deny beats every Allow.' },
+      { id: 'sm', x: 3, y: 1, label: 'prod/db-credentials', sub: 'Secrets Manager secret', kind: 'key', icon: '🔐', note: 'Owned by Account B. Its **resource policy** is B\'s say on which outside principals may read it. Only a secret under a **customer managed key** can be shared.' },
+      { id: 'kms', x: 3, y: 0, label: 'KMS key', sub: 'customer managed', kind: 'key', shape: 'pill', note: 'Lives in Account B and encrypts the secret. A KMS key trusts **only its key policy**. The AWS managed key `aws/secretsmanager` cannot be used here.' },
+    ],
+    edges: [
+      { from: 'app', to: 'sm', n: 1, label: 'GetSecretValue', say: 'The role calls `GetSecretValue` using the secret\'s **full ARN** (name plus the random suffix). Because the secret is in **another account**, Secrets Manager needs an Allow from **both** accounts: A\'s identity policy and B\'s secret resource policy.' },
+      { from: 'sm.t', to: 'kms.b', n: 2, dir: '<->', label: 'Decrypt', say: 'The secret is encrypted, so Secrets Manager asks **KMS** to decrypt it **using the caller\'s permissions**. That needs `kms:Decrypt` in A\'s identity policy **and** an Allow in B\'s key policy (here limited to calls made through Secrets Manager).' },
+      { from: 'sm.b', to: 'app.b', n: 3, label: 'secret value', mid: 40, style: 'ok', say: 'Only when every check passes does Secrets Manager return the decrypted value to the role. Nothing is stored in Account A.' },
+    ],
+  },
+
+  files: [
+    {
+      id: 'setup', label: 'Setup & call', lang: 'text',
+      where: 'Two commands: the first run in **Account B**, the second as `OrdersApp` in **Account A**',
+      code: [
+        '# Account B (444455556666): create the secret under a CUSTOMER MANAGED key',
+        'aws secretsmanager create-secret --name prod/db-credentials \\',
+        '    --kms-key-id arn:aws:kms:eu-west-1:444455556666:key/1234abcd-12ab-34cd-56ef-1234567890ab \\',
+        '    --secret-string file://creds.json',
+        '',
+        '# Account A (111122223333): the app calls with the FULL ARN, random suffix included',
+        'aws secretsmanager get-secret-value --region eu-west-1 \\',
+        '    --secret-id arn:aws:secretsmanager:eu-west-1:444455556666:secret:prod/db-credentials-AbCdEf',
+      ].join('\n'),
+      notes: [
+        { lines: [1, 4], text: '**Choose the key.** Without `--kms-key-id`, Secrets Manager uses the AWS managed key `aws/secretsmanager`, whose policy **cannot be edited**, so no other account can ever be allowed to use it. A secret meant for another account must use a **customer managed key**.' },
+        { lines: [6, 8], text: '**Full ARN across accounts.** Secrets Manager appends a random six-character suffix to the secret\'s ARN. Inside one account you may use the name; **from another account you must pass an ARN** (AWS recommends the complete ARN, suffix included, over a partial one). A bare name is not enough: it is resolved in the **caller\'s own** account.' },
+      ],
+    },
+    {
+      id: 'respol', label: 'Secret policy (B)', lang: 'JSON',
+      where: 'Resource policy on the secret `prod/db-credentials` in **Account B**',
+      code: [
+        '{',
+        '  "Version": "2012-10-17",',
+        '  "Statement": [',
+        '    {',
+        '      "Sid": "AllowOrdersAppFromAccountA",',
+        '      "Effect": "Allow",',
+        '      "Principal": { "AWS": "arn:aws:iam::111122223333:role/OrdersApp" },',
+        '      "Action": "secretsmanager:GetSecretValue",',
+        '      "Resource": "*"',
+        '    }',
+        '  ]',
+        '}',
+      ].join('\n'),
+      notes: [
+        { lines: [5, 6], text: '**Account B\'s Allow for the secret.** This is how the secret\'s owner says yes to someone outside the account. It is **half** of the cross-account decision: A\'s identity policy must say yes too.' },
+        { lines: [7, 7], text: 'The **Principal** names the exact role in **Account A**. Only resource-based policies can name a principal from another account. Naming the role is the narrow form; naming `arn:aws:iam::111122223333:root` instead would let A\'s own IAM decide which of its principals may read the secret.' },
+        { lines: [8, 8], text: 'Only `GetSecretValue`: reading the value. No `PutSecretValue`, no `DeleteSecret`: least privilege for a consumer.' },
+        { lines: [9, 9], text: '`Resource: "*"` in a secret\'s resource policy means **this secret**.' },
+      ],
+    },
+    {
+      id: 'key', label: 'Key policy (B)', lang: 'JSON',
+      where: 'Key policy of the customer managed key in **Account B**',
+      code: [
+        '{',
+        '  "Version": "2012-10-17",',
+        '  "Id": "secret-key-policy",',
+        '  "Statement": [',
+        '    {',
+        '      "Sid": "EnableIAMPoliciesInAccountB",',
+        '      "Effect": "Allow",',
+        '      "Principal": { "AWS": "arn:aws:iam::444455556666:root" },',
+        '      "Action": "kms:*",',
+        '      "Resource": "*"',
+        '    },',
+        '    {',
+        '      "Sid": "AllowOrdersAppToDecryptViaSecretsManager",',
+        '      "Effect": "Allow",',
+        '      "Principal": { "AWS": "arn:aws:iam::111122223333:role/OrdersApp" },',
+        '      "Action": ["kms:Decrypt", "kms:DescribeKey"],',
+        '      "Resource": "*",',
+        '      "Condition": {',
+        '        "StringEquals": { "kms:ViaService": "secretsmanager.eu-west-1.amazonaws.com" }',
+        '      }',
+        '    }',
+        '  ]',
+        '}',
+      ].join('\n'),
+      notes: [
+        { lines: [5, 11], text: 'The default statement: trusts Account B\'s root, so B\'s **own** IAM policies can use the key. It does **nothing for Account A** (it names B). Without it, IAM policies in B would have no effect on this key.' },
+        { lines: [12, 14], text: '**Account B\'s Allow for the key.** A KMS key trusts **only its key policy**, so Account A\'s IAM policy alone can never open it, and neither can the secret\'s resource policy.' },
+        { lines: [15, 15], text: 'The Principal is the exact role in **Account A**. A key policy can name principals from other accounts.' },
+        { lines: [16, 16], text: '`kms:Decrypt` is what reading needs. `kms:DescribeKey` is listed because AWS\'s cross-account secret example lists it; we do not claim it is separately required.' },
+        { lines: [17, 17], text: '`Resource: "*"` in a key policy means "this key".' },
+        { lines: [18, 20], text: '**`kms:ViaService`** limits the Allow to requests made **through Secrets Manager** in `eu-west-1`: the role cannot use the key for arbitrary direct KMS calls, and the Region must match the secret\'s Region. It narrows the Allow; it is not what makes the sharing work (AWS\'s own cross-account example key statement omits it). `kms:CallerAccount` is not needed either, because the Principal already names one exact role.' },
+      ],
+    },
+    {
+      id: 'identity', label: 'Identity policy (A)', lang: 'JSON',
+      where: 'Attached to `OrdersApp` in **Account A**',
+      code: [
+        '{',
+        '  "Version": "2012-10-17",',
+        '  "Statement": [',
+        '    {',
+        '      "Sid": "ReadSharedSecret",',
+        '      "Effect": "Allow",',
+        '      "Action": "secretsmanager:GetSecretValue",',
+        '      "Resource": "arn:aws:secretsmanager:eu-west-1:444455556666:secret:prod/db-credentials-AbCdEf"',
+        '    },',
+        '    {',
+        '      "Sid": "DecryptWithSharedServicesKey",',
+        '      "Effect": "Allow",',
+        '      "Action": "kms:Decrypt",',
+        '      "Resource": "arn:aws:kms:eu-west-1:444455556666:key/1234abcd-12ab-34cd-56ef-1234567890ab"',
+        '    }',
+        '  ]',
+        '}',
+      ].join('\n'),
+      notes: [
+        { lines: [4, 7], text: '**Account A\'s Allow for Secrets Manager.** Even though B\'s resource policy names the role, a cross-account request needs **both** sides to allow, so the role\'s own policy must allow the action too.' },
+        { lines: [8, 8], text: 'The Resource is the secret\'s **full ARN in Account B** (account ID `444455556666`, with the suffix). The ARN, not the name.' },
+        { lines: [10, 13], text: '**Account A\'s Allow for the key.** Secrets Manager decrypts **on the caller\'s behalf**, so the role itself must be allowed to use the key. Forgetting this statement is a common miss: the secret policy is fine, yet the call fails at the decrypt step.' },
+        { lines: [14, 14], text: 'The Resource is the **key\'s ARN in Account B**: the policy must name the key by its full key ARN (an alias does not work as an IAM policy Resource).' },
+      ],
+    },
+    {
+      id: 'scp', label: 'SCP (A)', lang: 'JSON',
+      where: 'Service control policy on **Account A** (or its OU) in AWS Organizations',
+      code: [
+        '{',
+        '  "Version": "2012-10-17",',
+        '  "Statement": [',
+        '    {',
+        '      "Sid": "DenyReadingSecretsInAccountB",',
+        '      "Effect": "Deny",',
+        '      "Action": "secretsmanager:GetSecretValue",',
+        '      "Resource": "arn:aws:secretsmanager:*:444455556666:secret:*"',
+        '    }',
+        '  ]',
+        '}',
+      ].join('\n'),
+      notes: [
+        { lines: [4, 7], text: 'A **Deny**. SCPs never grant anything: they set the ceiling for principals in Account A, and an explicit Deny beats every Allow, in A\'s identity policy **and** in B\'s resource policy alike. A deliberately blunt guardrail for this example: "nobody in Account A reads secrets from Account B".' },
+        { lines: [8, 8], text: 'The Resource names secrets **in Account B** (any Region, any name), so it matches our request. A real data-perimeter SCP would more often use a condition such as `aws:ResourceOrgID` or `aws:ResourceAccount` with a trusted list; we use a literal ARN pattern here so the match is unambiguous.' },
+      ],
+    },
+  ],
+
+  sim: {
+    request: '`OrdersApp` (Account A) calls `secretsmanager:GetSecretValue` on `arn:aws:secretsmanager:eu-west-1:444455556666:secret:prod/db-credentials-AbCdEf`, a secret in Account B.',
+    success: '**Every layer is present and nothing denies.** The secret is under a customer managed key, the caller uses the full ARN, Account A\'s IAM allows the secret **and** the key, and Account B\'s secret policy **and** key policy allow the role. Cross-account secret = **Allows on both sides, on both the secret and its key, and no Deny**.',
+    layers: [
+      { id: 'deny', kind: 'deny', on: false, label: 'Account A has an **SCP denying** `secretsmanager:GetSecretValue` on secrets in Account B', file: 'scp', lines: [4, 9], node: 'scp', whyOn: 'An explicit Deny in **any** applicable policy beats every Allow. All the Allows are still there, yet the request fails, because the SCP on Account A matches the secret\'s ARN in Account B. When a setup "looks right" but is denied, look for SCPs, permission boundaries, session policies and Deny statements.', fix: 'Have the platform team change the SCP (exempt this role or Account B). It cannot be fixed from the role\'s identity policy or from Account B.' },
+      { id: 'cmk', label: 'The secret is encrypted with a **customer managed key**, not `aws/secretsmanager`', file: 'setup', lines: [1, 4], node: 'sm', verdict: 'Cannot be shared', whyOff: 'The secret is under the **AWS managed key** `aws/secretsmanager`. You cannot edit that key\'s policy, so Account A\'s role can never be allowed to use it and the read fails. Nothing else in the list can fix this: a perfect resource policy does not help.', fix: 'In Account B, switch the secret to a **customer managed key** (update the secret\'s KMS key), put a key policy like the one in the Key policy tab on it. Secrets Manager then re-encrypts the `AWSCURRENT`, `AWSPENDING` and `AWSPREVIOUS` versions under the new key (this needs `kms:Decrypt` on the old key); check afterwards that the app can read the current version.' },
+      { id: 'arn', label: 'The caller uses the secret\'s **full ARN** (with the random suffix)', file: 'setup', lines: [6, 8], node: 'app', verdict: 'Wrong secret ID', whyOff: 'AWS documents that to retrieve a secret from another account you **must use an ARN**: the secret name is **not enough**, because a bare name is resolved in the **caller\'s own** account, where no such secret exists. Expect a **not-found** style error rather than a policy denial (the exact error text is not worth memorising), so no policy can fix it.', fix: 'Pass the **full ARN** including the random suffix (`...:secret:prod/db-credentials-AbCdEf`) as the secret ID.' },
+      { id: 'id-sm', label: 'A: identity policy allows `GetSecretValue` on the secret\'s ARN', file: 'identity', lines: [4, 9], node: 'app', whyOff: 'Cross-account access needs **both accounts** to allow. B\'s secret policy alone is never enough: the caller\'s own account must also allow the action. The call fails with AccessDenied from Secrets Manager.', fix: 'Add the `GetSecretValue` statement, on the secret\'s full ARN, to the role\'s identity policy in Account A.' },
+      { id: 'id-kms', label: 'A: identity policy allows `kms:Decrypt` on B\'s key', file: 'identity', lines: [10, 15], node: 'app', whyOff: 'Secrets Manager decrypts with the **caller\'s** permissions, so the role must be allowed to use the key. The secret permissions are fine, but the read still fails with an AccessDenied that typically points at KMS (no identity-based policy allows `kms:Decrypt`), not at the secret.', fix: 'Add `kms:Decrypt` on the key\'s ARN in Account B to the role\'s identity policy.' },
+      { id: 'respol', label: 'B: the secret\'s resource policy allows the role', file: 'respol', lines: [4, 10], node: 'sm', whyOff: 'Account B owns the secret, and its **resource policy** is where B says yes to a role from another account. Without it the request is denied even though Account A allows everything and the key is open.', fix: 'Add a statement naming the role (or Account A) as Principal with `secretsmanager:GetSecretValue`.' },
+      { id: 'keypol', label: 'B: the key policy allows the role to decrypt', file: 'key', lines: [12, 21], node: 'kms', whyOff: 'A KMS key trusts **its key policy first**: neither IAM in Account A alone nor the secret\'s resource policy can open B\'s key. The read fails with an AccessDenied, but the error typically points at **KMS access** (and CloudTrail should show a failed KMS call), not at a secret-policy denial.', fix: 'Add a key policy statement for the role (or for Account A\'s root so A\'s IAM policies can delegate), with `kms:Decrypt`.' },
+    ],
+  },
+
+  twists: [
+    { q: 'The role and the secret are in the **same** account. What changes?', a: 'For Secrets Manager, **either** the identity policy **or** the secret\'s resource policy is enough (the union), and the name works as the secret ID. KMS is unchanged in spirit: with a customer managed key, the key policy must allow the role directly or trust the account root so IAM can grant. The AWS managed key `aws/secretsmanager` works inside one account without extra key policy work.' },
+    { q: 'The secret\'s resource policy allows **Account A\'s root** (`arn:aws:iam::111122223333:root`) instead of the role.', a: 'Then Account A\'s **IAM policies decide** which principals may read the secret. The `GetSecretValue` statement in `OrdersApp`\'s identity policy is exactly that delegation, so it works; a role in A **without** such an identity policy still cannot read it. The same pattern applies to the key policy.' },
+    { q: 'We **replicate** the secret to another Region.', a: 'The replica is a copy in the destination Region, and KMS keys are **Region-bound**, so the replica is encrypted with a **key in that Region** (if you name none, Secrets Manager uses `aws/secretsmanager` there, which cannot be shared either). Secrets Manager replicates the **resource policy** (and tags) with the secret, but the **key policy belongs to a different key**: give that key the same cross-account statement. Callers use the replica\'s own ARN (same as the primary except for the Region), and `kms:ViaService` above names `eu-west-1`, so it would have to name the replica Region for the replica key.' },
+    { q: 'The secret is **rotated** (and rotation suddenly times out).', a: 'A rotation Lambda needs a **network path to the database and to the Secrets Manager endpoint** (NAT or VPC endpoint); no path means a timeout. With a customer managed key its role must also be allowed to use the key. Rotation creates a new version labelled **`AWSPENDING`**, tests it, then moves **`AWSCURRENT`** to it, and the old one becomes **`AWSPREVIOUS`**. Readers who ask for the current version, here in Account A, just get the new password: no policy change.' },
+    { q: 'Why not store the database password as a **Parameter Store SecureString** instead?', a: 'Parameter Store has **no built-in automatic rotation** (you would build it yourself), and sharing parameters across accounts is limited (only **advanced** parameters, through AWS RAM). Secrets Manager gives managed rotation and a **resource policy** for cross-account access. Parameter Store is the cheap choice for **configuration** values.' },
+    { q: 'Someone **deletes** the secret in Account B.', a: 'Deletion is **scheduled**, not immediate: the **recovery window** is configurable from **7 to 30 days** (default **30**). While the secret is scheduled for deletion it cannot be read, so the app in Account A fails; before the window ends it can be **restored**. Deleting without recovery skips the window, which cannot be undone.' },
+  ],
+
+  takeaway: 'A shared secret is **a customer managed key plus Allows on both sides**: the **secret\'s resource policy** and the **key policy** in the owner\'s account, **and** the caller\'s identity policy (`GetSecretValue` on the **full ARN** and `kms:Decrypt` on the key) in its own, with no Deny. `aws/secretsmanager` can never be shared, and the secret name alone does not work across accounts.',
+});
