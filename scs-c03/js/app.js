@@ -246,6 +246,7 @@
     };
     next();
     function start() {
+      SCS.applyPlacement();
       SCS.domains.forEach((d) => { const n = d.topics.length; if (n) d.topics.forEach((t) => { t.blocks = t.blocks || []; }); });
       loading.remove();
       side = h('aside', { class: 'side' }); view = h('main', { class: 'view', id: 'view' });

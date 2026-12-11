@@ -70,7 +70,7 @@
       if (!d.topics.length) err(d.id, 'no topics');
       d.topics.forEach((t) => {
         const w = t.id;
-        if (!String(t.id).startsWith(d.id + '-')) err(w, 'topic id must start with "' + d.id + '-"');
+        if (!String(t.id).startsWith(d.id + '-') && !SCS.placement[t.id]) err(w, 'topic id must start with "' + d.id + '-"');
         if (seenIds.has(t.id)) err(w, 'duplicate topic id'); seenIds.add(t.id);
         if (!t.title) err(w, 'missing title');
         if (![1, 2, 3].includes(t.difficulty)) err(w, 'difficulty must be 1, 2 or 3');
@@ -129,12 +129,12 @@
         else {
           if (!Array.isArray(q.ans) || !q.ans.length || q.ans.some((a) => !Number.isInteger(a) || a < 0 || a >= q.opts.length)) err(qw, 'ans must be an array of valid option indexes');
           if (!q.explain) err(qw, 'missing explain');
-          if (q.topic && !d.topics.some((t) => t.id === q.topic)) err(qw, 'topic "' + q.topic + '" does not exist');
+          if (q.topic && !SCS.topicById(q.topic)) err(qw, 'topic "' + q.topic + '" does not exist');
         }
       });
       (d.ordering || []).forEach((o, i) => { if (!o.title || !Array.isArray(o.steps) || o.steps.length < 3) err(d.id + ' ordering[' + i + ']', 'needs title and ≥ 3 steps'); });
       (d.matching || []).forEach((m, i) => { if (!m.title || !Array.isArray(m.pairs) || m.pairs.length < 3 || m.pairs.some((p) => p.length !== 2)) err(d.id + ' matching[' + i + ']', 'needs title and ≥ 3 [left,right] pairs'); });
-      (d.flashcards || []).forEach((c, i) => { if (!c.q || !c.a) err(d.id + ' flashcards[' + i + ']', 'needs q and a'); if (c.topic && !d.topics.some((t) => t.id === c.topic)) err(d.id + ' flashcards[' + i + ']', 'topic "' + c.topic + '" does not exist'); });
+      (d.flashcards || []).forEach((c, i) => { if (!c.q || !c.a) err(d.id + ' flashcards[' + i + ']', 'needs q and a'); if (c.topic && !SCS.topicById(c.topic)) err(d.id + ' flashcards[' + i + ']', 'topic "' + c.topic + '" does not exist'); });
       const nScn = d.topics.reduce((a, t) => a + (t.blocks || []).filter((b) => b.t === 'scenarios').reduce((x, b) => x + b.rows.length, 0), 0);
       const nDg = d.topics.reduce((a, t) => a + (t.blocks || []).filter((b) => ['diagram', 'mindmap', 'flow', 'decision', 'widget'].includes(b.t)).length, 0);
       out.push('ℹ ' + d.id + ': ' + d.topics.length + ' topics · ' + nDg + ' visuals · ' + nScn + ' scenario rows · ' + (d.quiz || []).length + ' quiz · ' + (d.ordering || []).length + ' ordering · ' + (d.matching || []).length + ' matching · ' + (d.flashcards || []).length + ' flashcards');

@@ -131,6 +131,18 @@
     d.loaded = true;
     (c.topics || []).forEach((t) => { t.domain = d.id; if (!String(t.id).startsWith(d.id + '-')) console.warn('Topic id should start with "' + d.id + '-":', t.id); });
   };
+  /* Official-guide placement: { topicId: domainId } for topics whose file/id prefix differs from the exam guide's domain.
+     Ids never change (so saved progress survives); only the domain a topic lives in does. Applied once after loading. */
+  SCS.placement = {};
+  SCS.applyPlacement = function () {
+    Object.entries(SCS.placement).forEach(([tid, did]) => {
+      const from = SCS.domains.find((d) => d.topics.some((t) => t.id === tid)); const to = SCS.domain(did);
+      if (!from || !to || from === to) return;
+      const t = from.topics.splice(from.topics.findIndex((x) => x.id === tid), 1)[0];
+      t.domain = to.id; to.topics.push(t); to.loaded = true;
+    });
+    SCS._cards = null; SCS._qs = null;
+  };
   SCS.registerPage = (id, p) => { SCS.pages[id] = Object.assign({ id }, p); };
   SCS.registerServices = (arr) => { SCS.services.push(...arr); };
   SCS.registerWidget = (id, fn) => { SCS.widgets[id] = fn; };
@@ -152,7 +164,7 @@
           if (b.t === 'scenarios') b.rows.forEach((r, ri) => out.push({ id: t.id + '#s' + bi + '.' + ri, domain: d.id, topic: t.id, front: r[0], back: r[1], note: r[2] || '', kind: 'scenario' }));
         });
       }
-      (d.flashcards || []).forEach((c, i) => out.push({ id: d.id + '#f' + i, domain: d.id, topic: c.topic || null, front: c.q, back: c.a, note: c.note || '', kind: 'card' }));
+      (d.flashcards || []).forEach((c, i) => out.push({ id: d.id + '#f' + i, domain: (c.topic && (SCS.topicById(c.topic) || {}).domain) || d.id, topic: c.topic || null, front: c.q, back: c.a, note: c.note || '', kind: 'card' }));
     }
     SCS.extra.cards.forEach((c, i) => out.push({ id: 'x#f' + i, domain: c.domain, topic: c.topic || null, front: c.q, back: c.a, note: c.note || '', kind: 'card' }));
     SCS._cards = out; return out;
@@ -160,7 +172,7 @@
   SCS.questions = function () {
     if (SCS._qs) return SCS._qs;
     const out = [];
-    for (const d of SCS.domains) (d.quiz || []).forEach((q, i) => out.push(Object.assign({}, q, { id: d.id + '#q' + i, domain: d.id })));
+    for (const d of SCS.domains) (d.quiz || []).forEach((q, i) => out.push(Object.assign({}, q, { id: d.id + '#q' + i, domain: (q.topic && (SCS.topicById(q.topic) || {}).domain) || d.id })));
     SCS._qs = out; return out;
   };
 
