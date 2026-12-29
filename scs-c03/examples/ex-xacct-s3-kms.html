@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-account S3 read with an SSE-KMS key | SCS-C03 Example</title>
+<meta name="description" content="A role in one account reads an encrypted object in another account's bucket. Four separate Allows are needed (two in each account), and removing any one…">
+<link rel="canonical" href="https://bhavik-kanejiya.github.io/scs-c03/examples/ex-xacct-s3-kms.html">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta property="og:type" content="article"><meta property="og:site_name" content="AWS Security Specialty (SCS-C03) Study Guide"><meta property="og:title" content="Cross-account S3 read with an SSE-KMS key | SCS-C03 Example"><meta property="og:description" content="A role in one account reads an encrypted object in another account's bucket. Four separate Allows are needed (two in each account), and removing any one…"><meta property="og:url" content="https://bhavik-kanejiya.github.io/scs-c03/examples/ex-xacct-s3-kms.html"><meta property="og:image" content="https://bhavik-kanejiya.github.io/scs-c03/og-image.png">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Cross-account S3 read with an SSE-KMS key | SCS-C03 Example"><meta name="twitter:description" content="A role in one account reads an encrypted object in another account's bucket. Four separate Allows are needed (two in each account), and removing any one…"><meta name="twitter:image" content="https://bhavik-kanejiya.github.io/scs-c03/og-image.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/seo.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://bhavik-kanejiya.github.io/scs-c03/"},{"@type":"ListItem","position":2,"name":"Domain 4: Identity and Access Management","item":"https://bhavik-kanejiya.github.io/scs-c03/domains/d4-identity-and-access-management.html"},{"@type":"ListItem","position":3,"name":"Cross-account S3 read with an SSE-KMS key","item":"https://bhavik-kanejiya.github.io/scs-c03/examples/ex-xacct-s3-kms.html"}]},{"@context":"https://schema.org","@type":"LearningResource","name":"Cross-account S3 read with an SSE-KMS key","description":"A role in one account reads an encrypted object in another account's bucket. Four separate Allows are needed (two in each account), and removing any one…","url":"https://bhavik-kanejiya.github.io/scs-c03/examples/ex-xacct-s3-kms.html","inLanguage":"en","educationalLevel":"Advanced","learningResourceType":"Study notes","teaches":"AWS Certified Security - Specialty (SCS-C03)","isPartOf":{"@type":"WebSite","name":"AWS Security Specialty (SCS-C03) Study Guide","url":"https://bhavik-kanejiya.github.io/scs-c03/"},"dateModified":"2026-12-29"}]</script>
+</head>
+<body>
+<header class="site"><a class="brand" href="../index.html">SCS-C03 Study Console</a><nav aria-label="Main"><a href="../browse.html">All topics</a><a href="../domains/d1-detection.html">D1</a><a href="../domains/d2-incident-response.html">D2</a><a href="../domains/d3-infrastructure-security.html">D3</a><a href="../domains/d4-identity-and-access-management.html">D4</a><a href="../domains/d5-data-protection.html">D5</a><a href="../domains/d6-security-foundations-and-governance.html">D6</a><a class="cta" href="../index.html">Open the interactive app</a></nav></header>
+<main>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Home</a> / <a href="../domains/d4-identity-and-access-management.html">Domain 4: Identity and Access Management</a> / Cross-account S3 read with an SSE-KMS key</nav>
+<h1>Cross-account S3 read with an SSE-KMS key</h1>
+<aside class="callout"><strong>Worked example</strong> · Domain 4: Identity and Access Management · difficulty 3/3. A role in one account reads an encrypted object in another account's bucket. <strong>Four separate Allows</strong> are needed (two in each account), and removing any one makes the request fail.</aside><h2>The scenario</h2><p>A partner shares report files with you. The bucket <code>partner-data</code> lives in <strong>Account B</strong> (<code>444455556666</code>) and its objects are encrypted with <strong>SSE-KMS</strong> using a <strong>customer managed key</strong> that also lives in Account B.</p>
+<p>A role called <code>AnalyticsRole</code> in <strong>Account A</strong> (<code>111122223333</code>) must read <code>reports/*</code>. Nothing else: no writes, no listing.</p>
+<p>You are the engineer in Account A. Which policies must exist, in which account, for <code>s3:GetObject</code> to succeed?</p><h2>How the request flows</h2><ol class="steps"><li>The role calls <code>s3:GetObject</code> on <code>partner-data/reports/...</code>. Because the bucket is in <strong>another account</strong>, S3 needs an Allow from <strong>both</strong> accounts: Account A (the caller) and Account B (the bucket).</li><li>The object is SSE-KMS, so S3 asks <strong>KMS</strong> to decrypt its data key <strong>using the caller's permissions</strong>. That needs <code>kms:Decrypt</code> in A's identity policy <strong>and</strong> an Allow in B's key policy.</li><li>Only when every check passes does S3 return the decrypted object to the role.</li></ol><details open><summary>Components and the exam angle</summary><ul><li><strong>AnalyticsRole</strong>: An IAM role in Account A. Its <strong>identity policy</strong> is Account A's say in what the role may do.</li><li><strong>partner-data</strong>: Owned by Account B. Its <strong>bucket policy</strong> is B's say on who may read it.</li><li><strong>KMS key</strong>: Lives in Account B. A KMS key trusts <strong>only its key policy</strong>.</li></ul></details><h2>The policies</h2><h3>Identity policy (A)</h3><p><em>Attached to <code>AnalyticsRole</code> in <strong>Account A</strong></em></p><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;ReadPartnerBucket&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;s3:GetObject&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:s3:::partner-data/reports/*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;UsePartnerKey&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;kms:Decrypt&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:kms:eu-west-1:444455556666:key/1234abcd-12ab-34cd-56ef-1234567890ab&quot;
+    }
+  ]
+}</code></pre><ul><li><strong>Lines 4-9:</strong> <strong>Account A's Allow for S3.</strong> The role may read objects under <code>reports/</code> only. Even though B's bucket policy also allows the role, cross-account access needs <strong>both</strong> sides.</li><li><strong>Lines 10-15:</strong> <strong>Account A's Allow for the key.</strong> S3 decrypts <strong>on the caller's behalf</strong>, so the role itself must be allowed to use the key. Note the Resource is the key's full ARN <strong>in Account B</strong>.</li></ul><h3>Bucket policy (B)</h3><p><em>On the bucket <code>partner-data</code> in <strong>Account B</strong></em></p><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;AllowAnalyticsRoleFromAccountA&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::111122223333:role/AnalyticsRole&quot; },
+      &quot;Action&quot;: &quot;s3:GetObject&quot;,
+      &quot;Resource&quot;: &quot;arn:aws:s3:::partner-data/reports/*&quot;
+    }
+  ]
+}</code></pre><ul><li><strong>Lines 4-6:</strong> <strong>Account B's Allow for S3.</strong> This is the usual way the bucket owner says yes to someone outside the account (ACLs and access point policies are other, less common routes).</li><li><strong>Lines 7:</strong> The <strong>Principal</strong> names the exact role in <strong>Account A</strong>. Only resource-based policies can name a principal from another account (an identity policy has no Principal). A named role is not &quot;public&quot;, so Block Public Access does not interfere.</li><li><strong>Lines 8-10:</strong> Same action and prefix as the identity policy: least privilege on both sides. Assumes the objects are <strong>owned by Account B</strong> (Bucket owner enforced, the default for new buckets); a bucket policy does not govern objects owned by another account.</li></ul><h3>Key policy (B)</h3><p><em>Key policy of the customer managed key in <strong>Account B</strong></em></p><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Id&quot;: &quot;partner-key-policy&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;EnableIAMPoliciesInAccountB&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::444455556666:root&quot; },
+      &quot;Action&quot;: &quot;kms:*&quot;,
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Sid&quot;: &quot;AllowAnalyticsRoleToDecrypt&quot;,
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;AWS&quot;: &quot;arn:aws:iam::111122223333:role/AnalyticsRole&quot; },
+      &quot;Action&quot;: &quot;kms:Decrypt&quot;,
+      &quot;Resource&quot;: &quot;*&quot;
+    }
+  ]
+}</code></pre><ul><li><strong>Lines 5-11:</strong> The default statement: trusts Account B's root, so B's <strong>own</strong> IAM policies can grant access to the key. Without it, IAM policies in B have no effect on this key. It does nothing for Account A (it names B's root).</li><li><strong>Lines 12-14:</strong> <strong>Account B's Allow for the key.</strong> A KMS key trusts only its key policy, so Account A's IAM policy alone can never open it.</li><li><strong>Lines 15:</strong> The Principal is the exact role in <strong>Account A</strong>. A key policy can name principals from other accounts.</li><li><strong>Lines 16:</strong> Only <code>kms:Decrypt</code>: enough to read. Uploading with SSE-KMS would also need <code>kms:GenerateDataKey</code>.</li><li><strong>Lines 17-18:</strong> Resource is <code>*</code> because in a key policy it means &quot;this key&quot;.</li></ul><h3>SCP (A)</h3><p><em>Service control policy on <strong>Account A</strong> (or its OU) in AWS Organizations</em></p><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Sid&quot;: &quot;DenyKmsOutsideOurAccounts&quot;,
+      &quot;Effect&quot;: &quot;Deny&quot;,
+      &quot;Action&quot;: &quot;kms:Decrypt&quot;,
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringNotEquals&quot;: { &quot;aws:ResourceAccount&quot;: [&quot;111122223333&quot;] }
+      }
+    }
+  ]
+}</code></pre><ul><li><strong>Lines 6-8:</strong> A <strong>Deny</strong> on <code>kms:Decrypt</code>. SCPs never grant anything: they only set the ceiling for principals in Account A, and an explicit Deny wins over every Allow.</li><li><strong>Lines 9-11:</strong> The condition makes it a <strong>data perimeter</strong>: it applies when the key's account is <strong>not</strong> Account A. Our key is in Account B, so the Deny matches and the request fails even though all four Allows exist. (Assumes <code>aws:ResourceAccount</code> is populated for the <code>kms:Decrypt</code> call S3 makes for the caller: S3 signs it with the caller's credentials, so the caller's SCPs apply. Confirm in your own account before relying on this exact condition.)</li></ul><h2>What flips the answer</h2><p><code>AnalyticsRole</code> (Account A) calls <code>s3:GetObject</code> on <code>partner-data/reports/q3.csv</code> in Account B. The object is encrypted with Account B's customer managed key.</p><ul><li><strong>If this Deny is present, the request is blocked:</strong> Account A has a <strong>data-perimeter SCP</strong> that denies <code>kms:Decrypt</code> on keys outside Account A <em>Fix:</em> Have the platform team add Account B (<code>444455556666</code>) to the trusted accounts in the SCP condition, or exempt this role. You cannot fix it from the role's identity policy.</li><li><strong>If this Allow is missing, the request is blocked:</strong> A: identity policy allows <code>s3:GetObject</code> <em>Fix:</em> Add the S3 statement to the role's identity policy in Account A.</li><li><strong>If this Allow is missing, the request is blocked:</strong> A: identity policy allows <code>kms:Decrypt</code> on B's key <em>Fix:</em> Add <code>kms:Decrypt</code> on the key's ARN to the identity policy.</li><li><strong>If this Allow is missing, the request is blocked:</strong> B: bucket policy allows the role <em>Fix:</em> Add a statement naming the role (or Account A) as Principal.</li><li><strong>If this Allow is missing, the request is blocked:</strong> B: key policy allows the role to decrypt <em>Fix:</em> Add a key policy statement for the role (or for Account A's root so A's IAM policies can delegate the permission).</li></ul><h2>Exam twists</h2><dl><dt>The role and the bucket are in the <strong>same</strong> account. What changes?</dt><dd>For S3, <strong>either</strong> the identity policy <strong>or</strong> the bucket policy is enough (the union). For KMS the key policy is still the root of trust: it must allow the role directly, or trust the account root so IAM policies can grant.</dd><dt>The bucket uses the <strong>AWS managed key</strong> (<code>aws/s3</code>) instead of a customer managed key.</dt><dd>Cross-account access <strong>fails</strong>. You cannot edit an AWS managed key's policy, so you cannot grant another account. Switch to a <strong>customer managed key</strong>.</dd><dt>Account B's key policy grants <strong>Account A's root</strong> (<code>arn:aws:iam::111122223333:root</code>) instead of the role.</dt><dd>Then Account A's <strong>IAM policies decide</strong> which principals may use the key. The <code>kms:Decrypt</code> statement in the role's identity policy is exactly that delegation, so it still works (provided the key policy statement for A's root allows <code>kms:Decrypt</code>).</dd><dt>Account <strong>B</strong> has an SCP that denies <code>kms:Decrypt</code> for everyone.</dt><dd>SCPs only limit <strong>principals in the accounts they are attached to</strong>: they do not touch Account A's role. To restrict who can reach B's own resources, use the key/bucket policy or a <strong>resource control policy (RCP)</strong>, which applies to B's resources whoever the caller is.</dd><dt>The objects are <strong>SSE-S3</strong>, not SSE-KMS.</dt><dd>The two KMS layers disappear. You only need the identity policy Allow (A) and the bucket policy Allow (B).</dd><dt>Is <strong>S3 Block Public Access</strong> in the way?</dt><dd>No. It only blocks <strong>public / anonymous</strong> grants. A bucket policy that names one specific account's role is not public. (A policy with <code>Principal: &quot;*&quot;</code> and no restricting condition would be.)</dd></dl><h2>Takeaway</h2><aside class="callout"><p>Cross-account + SSE-KMS = <strong>four Allows and no Deny</strong>: the role's identity policy (S3 <strong>and</strong> KMS), the bucket policy, and the key policy. S3 needs the union of identity/resource in one account but <strong>both</strong> across accounts; a KMS key trusts only its <strong>key policy</strong>; AWS managed keys can't be shared.</p></aside><p><a class="btn" href="../index.html#/example/ex-xacct-s3-kms">Try the interactive "break it" simulator</a></p>
+</main>
+<footer class="site"><p>Study notes for the AWS Certified Security - Specialty (SCS-C03) exam. Independent study material, not affiliated with or endorsed by Amazon Web Services. Verify details in the official AWS documentation.</p><p><a href="../index.html">Interactive app: flashcards, quizzes and exam simulator</a> · <a href="../browse.html">Browse all topics</a></p></footer>
+</body>
+</html>

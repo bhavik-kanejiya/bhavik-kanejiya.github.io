@@ -1,0 +1,24 @@
+/* Styles for the static, crawlable pages (topics/, domains/, examples/, practice/, browse.html). Light and print friendly, no JavaScript. */
+:root { --fg: #1a1f2b; --mut: #55607a; --acc: #3b5bdb; --bg: #fff; --line: #d6dbea; --soft: #f3f5fd; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e8edf8; --mut: #9aa6c4; --acc: #8aa4ff; --bg: #0f1424; --line: #2a3350; --soft: #171e35; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.6 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--fg); background: var(--bg); }
+a { color: var(--acc); }
+header.site { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; justify-content: space-between; padding: 12px 22px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+header.site .brand { font-weight: 800; text-decoration: none; color: var(--fg); }
+header.site nav { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15px; align-items: center; }
+header.site nav a { text-decoration: none; } header.site nav a.cta, a.btn { background: var(--acc); color: #fff; padding: 7px 14px; border-radius: 8px; font-weight: 600; text-decoration: none; display: inline-block; margin: 4px 6px 4px 0; }
+main { max-width: 860px; margin: 0 auto; padding: 22px 20px 60px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: .3em 0 .6em; } h2 { font-size: 1.35rem; margin: 1.6em 0 .4em; border-bottom: 1px solid var(--line); padding-bottom: 4px; } h3 { font-size: 1.1rem; }
+.crumbs { font-size: 14px; color: var(--mut); }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 15px; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 7px 10px; vertical-align: top; text-align: left; } th { background: var(--soft); }
+pre { background: var(--soft); border: 1px solid var(--line); padding: 12px; overflow-x: auto; font-size: 13.5px; line-height: 1.45; border-radius: 8px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; background: var(--soft); padding: 1px 4px; border-radius: 4px; } pre code { background: none; padding: 0; }
+.callout, .recall { background: var(--soft); border-left: 4px solid var(--acc); padding: 8px 14px; border-radius: 6px; margin: 14px 0; }
+dt { font-weight: 700; margin-top: 8px; } dd { margin: 2px 0 6px 18px; }
+ul.toc { list-style: none; padding: 0; } ul.toc li { margin: 10px 0; } ul.toc span { color: var(--mut); font-size: 15px; }
+article.q { border-top: 1px solid var(--line); margin-top: 18px; } article.q h2 { border: 0; font-size: 1.1rem; margin-top: 14px; } ul.opts { list-style: none; padding-left: 8px; }
+details { margin: 10px 0; } summary { cursor: pointer; font-weight: 600; }
+footer.site { max-width: 860px; margin: 0 auto; padding: 18px 20px 40px; color: var(--mut); font-size: 14px; border-top: 1px solid var(--line); }
+@media print { header.site, a.btn { display: none; } }

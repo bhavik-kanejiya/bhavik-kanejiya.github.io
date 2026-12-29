@@ -66,7 +66,7 @@
         link('#/practice/match', '🧩 Matching', null, route.seg[1] === 'match'),
         link('#/practice/errors', '📕 Error log', errs ? h('b', { class: 'badge red' }, errs) : null, route.seg[1] === 'errors'),
         h('div', { class: 'nav-h' }, 'Reference'),
-        Object.values(SCS.pages).filter((p) => p.id !== 'home').sort((a, b) => (a.order || 9) - (b.order || 9)).map((p) => link('#/page/' + p.id, (p.icon || '•') + ' ' + p.title, null, route.seg[0] === 'page' && route.seg[1] === p.id))));
+        Object.values(SCS.pages).filter((p) => p.id !== 'home').sort((a, b) => (a.order || 9) - (b.order || 9)).map((p) => link('#/page/' + p.id, (p.icon || '•') + ' ' + p.title, null, route.seg[0] === 'page' && route.seg[1] === p.id)), h('a', { class: 'nav-a', href: 'browse.html', title: 'Every topic as a plain web page' }, '🌐 All topics (web pages)')));
   }
 
   /* ---------- routing ---------- */
@@ -232,10 +232,17 @@
   }
   function setTheme(t) { document.documentElement.dataset.theme = t; SCS.store.set('theme', t); }
 
+  /* menu button: drawer on phones (<= 860px), collapsible sidebar on larger screens (remembered) */
+  function toggleNav() {
+    if (window.matchMedia('(max-width: 860px)').matches) { document.body.classList.toggle('nav-open'); return; }
+    const c = document.body.classList.toggle('nav-collapsed'); SCS.store.set('navCollapsed', c);
+  }
+
   /* ---------- boot ---------- */
   SCS.boot = function (files) {
     const app = document.getElementById('app');
     setTheme(SCS.store.get('theme', (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'));
+    app.textContent = ''; /* remove the static crawler content once JavaScript runs */
     const loading = h('div', { class: 'loading' }, 'Loading study modules…'); app.append(loading);
     let i = 0;
     const next = () => {
@@ -247,11 +254,12 @@
     next();
     function start() {
       SCS.applyPlacement();
+      if (SCS.store.get('navCollapsed', false)) document.body.classList.add('nav-collapsed');
       SCS.domains.forEach((d) => { const n = d.topics.length; if (n) d.topics.forEach((t) => { t.blocks = t.blocks || []; }); });
       loading.remove();
       side = h('aside', { class: 'side' }); view = h('main', { class: 'view', id: 'view' });
       const top = h('header', { class: 'top' },
-        h('button', { class: 'btn sm ghost burger', onclick: () => document.body.classList.toggle('nav-open'), 'aria-label': 'Menu' }, '☰'),
+        h('button', { class: 'btn sm ghost burger', onclick: toggleNav, 'aria-label': 'Show or hide the menu', title: 'Show or hide the menu' }, '☰'),
         h('button', { class: 'searchbtn', onclick: openSearch }, h('span', null, '🔎 Search all notes'), h('kbd', null, navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl K')),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn sm ghost', title: 'Toggle theme', onclick: () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); } }, '◐ Theme'));

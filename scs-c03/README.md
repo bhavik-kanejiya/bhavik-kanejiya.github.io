@@ -35,6 +35,7 @@ data/00-reference.js        cross-cutting pages
 data/01-foundations.js      the Foundations primer
 data/d1…d6 (+ d3b d4b d5b)  one content module per exam domain (from the owner's notes)
 data/gap-d1…gap-d6.js       24 topics for exam-guide skills the notes lack (see below)
+data/gap-quiz-audit.js      90 flashcards from the quiz gap audit (extend existing topics)
 data/placement.js           re-homes 5 topics to the domain the official guide uses (ids unchanged)
 data/ex-*.js                14 worked examples (diagram + real policies + 'break it' simulator)
 data/community-questions.js 1,526 community questions (see credits); loads last
@@ -76,3 +77,11 @@ Domain placement follows the exam guide, not the notes' chapter order: `data/pla
 - `fixed:1` marks 13 questions whose explanation cites option letters; their options are not shuffled.
 - Load order matters: this file loads last so existing question ids (`dN#qI`) stay stable.
 - Regenerate: converter script lives outside the project (scratchpad); re-run it to change mappings.
+
+## SEO and publishing (GitHub Pages)
+The console is a single page with `#/` routes, which search engines do not index. `node tools/build-seo.js` writes plain HTML pages for crawlers from the same data files:
+`topics/`, `domains/`, `examples/`, `practice/` (reviewed questions with answers), `browse.html`, plus `sitemap.xml`, `robots.txt`, `favicon.svg`, and the SEO `<head>` block and a static fallback inside `index.html`. Public address is set at the top of the script (`BASE`).
+- **Re-run it after changing any `data/*.js`**, then upload the whole folder again (including the generated folders, `css/seo.css`, `og-image.png`).
+- In Google Search Console add the URL-prefix property for the live address, verify it, and submit `sitemap.xml`. `robots.txt` is only honoured at the root of a host, so it matters only if this folder is the site root.
+- The menu button (top left) shows or hides the sidebar on desktop and opens the drawer on phones.
+- Preview helper: `.claude/launch.json` + `.claude/serve.js` (safe to delete).

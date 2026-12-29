@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bhavik-kanejiya.github.io/scs-c03/sitemap.xml
