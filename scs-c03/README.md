@@ -36,6 +36,7 @@ data/01-foundations.js      the Foundations primer
 data/d1…d6 (+ d3b d4b d5b)  one content module per exam domain (from the owner's notes)
 data/gap-d1…gap-d6.js       24 topics for exam-guide skills the notes lack (see below)
 data/gap-quiz-audit.js      90 flashcards from the quiz gap audit (extend existing topics)
+data/gap-depth.js           "Also know" blocks + 44 flashcards: details from the notes that topics were missing (uses SCS.extendTopic)
 data/placement.js           re-homes 5 topics to the domain the official guide uses (ids unchanged)
 data/ex-*.js                14 worked examples (diagram + real policies + 'break it' simulator)
 data/community-questions.js 1,526 community questions (see credits); loads last

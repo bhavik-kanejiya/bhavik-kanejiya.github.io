@@ -143,6 +143,12 @@
     });
     SCS._cards = null; SCS._qs = null;
   };
+  /* append blocks to an existing topic, just before its closing `source` block (keeps big topic files untouched) */
+  SCS.extendTopic = function (id, blocks) {
+    const t = SCS.topicById(id); if (!t) { console.warn('extendTopic: unknown topic', id); return; }
+    t.blocks = t.blocks || []; const at = t.blocks.map((b) => b.t).lastIndexOf('source');
+    t.blocks.splice(at < 0 ? t.blocks.length : at, 0, ...blocks);
+  };
   SCS.registerPage = (id, p) => { SCS.pages[id] = Object.assign({ id }, p); };
   SCS.registerServices = (arr) => { SCS.services.push(...arr); };
   SCS.registerWidget = (id, fn) => { SCS.widgets[id] = fn; };

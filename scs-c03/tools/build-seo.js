@@ -19,7 +19,7 @@ const SITE = 'AWS Security Specialty (SCS-C03) Study Guide';
 const TODAY = new Date().toISOString().slice(0, 10);
 
 /* ---------- load the data files with a capturing stub ---------- */
-const topics = [], quiz = [], examples = [], placement = {};
+const topics = [], quiz = [], examples = [], placement = {}, ext = [];
 const noop = () => {};
 const SCS = new Proxy({}, { get: (t, k) => {
   if (k === 'placement') return placement;
@@ -28,15 +28,17 @@ const SCS = new Proxy({}, { get: (t, k) => {
     (c.quiz || []).forEach((q) => quiz.push(Object.assign({ _dom: c.id }, q)));
   };
   if (k === 'registerExample') return (e) => examples.push(e);
+  if (k === 'extendTopic') return (id, blocks) => ext.push([id, blocks]);
   return noop; } });
 const order = ['d1-detection', 'd2-incident-response', 'd3-infrastructure', 'd3b-edge-compute', 'd4-iam', 'd4b-federation-s3', 'd5-data-protection', 'd5b-data-services', 'd6-governance',
-  'gap-d1', 'gap-d2', 'gap-d3', 'gap-d4', 'gap-d5', 'gap-d6', 'gap-quiz-audit', 'placement'];
+  'gap-d1', 'gap-d2', 'gap-d3', 'gap-d4', 'gap-d5', 'gap-d6', 'gap-quiz-audit', 'gap-depth', 'placement'];
 fs.readdirSync(path.join(ROOT, 'data')).filter((f) => f.startsWith('ex-')).sort().forEach((f) => order.push(f.replace(/\.js$/, '')));
 for (const f of order) {
   const p = path.join(ROOT, 'data', f + '.js'); if (!fs.existsSync(p)) continue;
   vm.runInNewContext(fs.readFileSync(p, 'utf8'), { SCS, window: {}, console });
 }
 topics.forEach((t) => { t.dom = placement[t.id] || t._dom; });
+ext.forEach(([id, blocks]) => { const t = topics.find((x) => x.id === id); if (t) { const i = (t.blocks || []).map((b) => b.t).lastIndexOf('source'); t.blocks.splice(i < 0 ? t.blocks.length : i, 0, ...blocks); } });
 const reviewed = quiz.filter((q) => q.src !== 'community');
 const byId = Object.fromEntries(topics.map((t) => [t.id, t]));
 
